@@ -137,6 +137,433 @@
 
         <div id="output">正在加载页面，请稍候。</div>
 
+		<script>
+
+			let paramGrowCSV, leveCSV, itemCSV, recipeCSV, placeNameCSV, leveIssuerCSV, territoryTypeCSV, levelCSV, eNpcResidentCSV, gilShopInfoCSV;
+
+			window.onload = () => {
+                document.getElementById('output').innerHTML = '正在装填数据，请稍候。';
+
+                let timerBegin = new Date();
+                // 请求下载游戏数据包，请求完成后返回ready()函数继续执行
+                let getParamGrowCSV = new XMLHttpRequest();
+                // 从此处开始处理ParamGrow.csv
+                getParamGrowCSV.onload = () => {
+                    paramGrowCSV = getParamGrowCSV.responseText;
+                    paramGrowCSV = paramGrowCSV.split('\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                    let tempParamGrowCSV = new Array();
+                    let globalLastTotalExp = 0, globalLastToNextExp = 0;
+                    for(let i = 4; i < paramGrowCSV.length - 4; i++){ // 用for循环将每一项再分割成小数组
+                        let curArr = paramGrowCSV[i].split(',');
+                        if(curArr[0] > 90) break;
+                        let curArrFix = new Object();
+                        for(let j = 0; j < 4; j++){ // 只要前两列，以及自定义两列
+                            switch(j){
+                                case 0: curArrFix.level = Number(curArr[j]); break;
+                                case 1: curArrFix.toNextExp = Number(curArr[j]); break;
+                                case 2: curArrFix.totalExp = globalLastTotalExp + globalLastToNextExp;
+                                        globalLastTotalExp = curArrFix.totalExp;
+                                        globalLastToNextExp = curArrFix.toNextExp;
+                                        break;
+                                case 3: Number(curArr[0]) < 80 ? curArrFix.logReward = Math.floor(curArrFix.toNextExp * 0.15) : curArrFix.logReward = Math.floor(tempParamGrowCSV[78].toNextExp * 0.15); break; // 挑战笔记奖励
+                                default: break;
+                            }
+                        }
+                        tempParamGrowCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                    }
+                    paramGrowCSV = tempParamGrowCSV;
+
+                    const jobRefList = {
+                        9: '刻木匠',
+                        10: '锻铁匠',
+                        11: '铸甲匠',
+                        12: '雕金匠',
+                        13: '制革匠',
+                        14: '裁衣匠',
+                        15: '炼金术士',
+                        16: '烹调师'
+                    }
+
+                    // 从此处开始处理Leve.csv
+                    let getLeveCSV = new XMLHttpRequest();
+                    getLeveCSV.onload = () => {
+                        leveCSV = getLeveCSV.responseText;
+                        leveCSV = leveCSV.split('\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                        let tempLeveCSV = new Array();
+                        for(let i = 3; i < leveCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                            let curArr = leveCSV[i].split(',');
+                            if(Number(curArr[16]) < 9 || (Number(curArr[16]) > 16 && Number(curArr[16]) != 19) || /^大规模/.test(curArr[1])) continue;
+                            let curArrFix = new Object({
+                                title: curArr[1].replace(/"/g, ''),
+                                leveLevel: Number(curArr[7]),
+                                job: jobRefList[Number(curArr[16])],
+                                leveId: Number(curArr[21]),
+                                exp: Number(curArr[25]),
+                                gil: Number(curArr[26]),
+                                vfx: Number(curArr[28]),
+                                levemete: Number(curArr[30])
+                            });
+                            tempLeveCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                        }
+                        leveCSV = tempLeveCSV;
+                        
+                        // 从此处开始处理CraftLeve.csv
+                        let getCraftLeveCSV = new XMLHttpRequest();
+                        getCraftLeveCSV.onload = () => {
+                            craftLeveCSV = getCraftLeveCSV.responseText;
+                            craftLeveCSV = craftLeveCSV.split('\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                            let tempCraftLeveCSV = new Array();
+                            for(let i = 3; i < craftLeveCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                let curArr = craftLeveCSV[i].split(',');
+                                if(Number(curArr[3]) > 2) continue; // 过滤掉重复交纳次数超过2次（加上原本1次等于3次）的理符
+                                for(let j = 0; j < leveCSV.length; j++){
+                                    if(leveCSV[j].leveId == Number(curArr[0])){
+                                        for(let k = 0; k < curArr.length; k++){
+                                            if(k < 3 || k > 5) continue; // 过滤掉前3列（分别是Key、Leve和CraftLeveTalk栏）
+                                            switch(k){
+                                                case 3: leveCSV[j].repeats = Number(curArr[k]); break;
+                                                case 4: leveCSV[j].itemId = Number(curArr[k]); break;
+                                                case 5: leveCSV[j].itemCount = Number(curArr[k]); break;
+                                                default: break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 从此处开始处理Item.csv
+                            let getItemCSV = new XMLHttpRequest();
+                            getItemCSV.onload = () => {
+                                itemCSV = getItemCSV.responseText;
+                                itemCSV = itemCSV.split('\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                let tempItemCSV = new Array();
+                                for(let i = 3; i < itemCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                    let curArr = itemCSV[i].split(',');
+                                    if(Number(curArr[10]) == '' || curArr[23] == 'TRUE') continue; // 过滤掉没有名字的物品
+                                    let curArrFix = new Object({
+                                        id: Number(curArr[0]),
+                                        name: curArr[10].replace(/"/g, ''),
+                                        icon: Number(curArr[11]),
+                                        itemLevel: Number(curArr[12]),
+                                        uiCate: Number(curArr[16]),
+                                        searchCate: Number(curArr[17]),
+                                        sortCate: Number(curArr[19]),
+                                        stackSize: Number(curArr[21]),
+                                        untradable: curArr[23] == 'TRUE' ? true : false,
+                                        shopPrice: Number(curArr[26]),
+                                        marketPrice: 0,
+                                        marketAmount: 0,
+                                        marketServers: ''
+                                    });
+                                    // 将物品名称添加到对象中
+                                    for(let j = 0; j < leveCSV.length; j++){
+                                        if(leveCSV[j].itemId == curArrFix.id){
+                                            leveCSV[j].itemName = curArrFix.name;
+                                            leveCSV[j].icon = curArrFix.icon;
+                                        }
+                                    }
+                                    tempItemCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                }
+                                itemCSV = tempItemCSV;
+
+                                // 从此处开始处理recipe.csv
+                                let getRecipeCSV = new XMLHttpRequest();
+                                getRecipeCSV.onload = () => {
+                                    recipeCSV = getRecipeCSV.responseText;
+                                    recipeCSV = recipeCSV.split('\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                    let publicResultId = new Array();
+                                    let tempRecipeCSV = new Array();
+                                    for(let i = 3; i < recipeCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                        let curArr = recipeCSV[i].split(',');
+                                        if(Number(curArr[4]) == 0 || publicResultId.includes(Number(curArr[4]))) continue; // 过滤掉没有成品或已存在相同成品但不同职业的配方
+                                        let curArrFix = new Object({
+                                            id: Number(curArr[0]),
+                                            job: jobRefList[Number(curArr[2]) + 9],
+                                            resultId: Number(curArr[4]),
+                                            resultAmount: Number(curArr[5]),
+                                            ingre1Id: Number(curArr[6]),
+                                            ingre1Amount: Number(curArr[7]),
+                                            ingre2Id: Number(curArr[8]),
+                                            ingre2Amount: Number(curArr[9]),
+                                            ingre3Id: Number(curArr[10]),
+                                            ingre3Amount: Number(curArr[11]),
+                                            ingre4Id: Number(curArr[12]),
+                                            ingre4Amount: Number(curArr[13]),
+                                            ingre5Id: Number(curArr[14]),
+                                            ingre5Amount: Number(curArr[15]),
+                                            ingre6Id: Number(curArr[16]),
+                                            ingre6Amount: Number(curArr[17]),
+                                            ingre7Id: Number(curArr[22]),
+                                            ingre7Amount: Number(curArr[23]),
+                                            ingre8Id: Number(curArr[24]),
+                                            ingre8Amount: Number(curArr[25])
+                                        });
+                                        publicResultId.push(Number(curArr[4]));
+                                        tempRecipeCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                    }
+                                    recipeCSV = tempRecipeCSV;
+
+                                    // 从此处开始处理PlaceName.csv
+                                    let getPlaceNameCSV = new XMLHttpRequest();
+                                    getPlaceNameCSV.onload = () => {
+                                        placeNameCSV = getPlaceNameCSV.responseText;
+                                        placeNameCSV = placeNameCSV.split('\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                        let tempPlaceNameCSV = new Array();
+                                        for(let i = 3; i < placeNameCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                            let curArr = placeNameCSV[i].split(',');
+                                            if(String(curArr[1]).replace(/"/g, '') == '') continue; // 过滤掉没有名字的地方
+                                            let curArrFix = new Object({
+                                                id: Number(curArr[0]),
+                                                name: String(curArr[1]).replace(/"/g, '')
+                                            });
+                                            tempPlaceNameCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                        }
+                                        placeNameCSV = tempPlaceNameCSV;
+
+                                        // 从此处开始处理LeveIssuer.csv
+                                        let getLeveIssuerCSV = new XMLHttpRequest();
+                                        getLeveIssuerCSV.onload = () => {
+                                            leveIssuerCSV = getLeveIssuerCSV.responseText;
+                                            leveIssuerCSV = leveIssuerCSV.split('\r\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                            let templeveIssuerCSV = new Array();
+                                            for(let i = 3; i < leveIssuerCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                                let curArr = leveIssuerCSV[i].split(',');
+                                                let curArrFix = new Object({
+                                                    id: Number(curArr[4]),
+                                                    issuer: Number(curArr[5])
+                                                });
+                                                templeveIssuerCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                            }
+                                            leveIssuerCSV = templeveIssuerCSV;
+
+                                            // 从此处开始处理TerritoryType.csv
+                                            let getTerritoryTypeCSV = new XMLHttpRequest();
+                                            getTerritoryTypeCSV.onload = () => {
+                                                territoryTypeCSV = getTerritoryTypeCSV.responseText;
+                                                territoryTypeCSV = territoryTypeCSV.split('\r\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                                let tempTerritoryTypeCSV = new Array();
+                                                for(let i = 3; i < territoryTypeCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                                    let curArr = territoryTypeCSV[i].split(',');
+                                                    if(Number(curArr[6]) == 0) continue; // 过滤掉不存在的地方
+                                                    let region, zone, place;
+                                                    for(let j = 0; j < placeNameCSV.length; j++){
+                                                        if(placeNameCSV[j].id == Number(curArr[4])){
+                                                            region = placeNameCSV[j].name;
+                                                        }else if(placeNameCSV[j].id == Number(curArr[5])){
+                                                            zone = placeNameCSV[j].name;
+                                                        }else if(placeNameCSV[j].id == Number(curArr[6])){
+                                                            place = placeNameCSV[j].name;
+                                                        }
+                                                    }
+                                                    let curArrFix = new Object({
+                                                        id: Number(curArr[0]),
+                                                        region: region,
+                                                        zone: zone,
+                                                        place: place
+                                                    });
+                                                    tempTerritoryTypeCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                                }
+                                                territoryTypeCSV = tempTerritoryTypeCSV;
+
+                                                // 从此处开始处理Level.csv
+                                                let getLevelCSV = new XMLHttpRequest();
+                                                getLevelCSV.onload = () => {
+                                                    levelCSV = getLevelCSV.responseText;
+                                                    levelCSV = levelCSV.split('\r\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                                    let tempLevelCSV = new Array();
+                                                    for(let i = 3; i < levelCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                                        let curArr = levelCSV[i].split(',');
+                                                        if(Number(curArr[7]) > 1043400) continue; // 过滤掉非NPC的部分
+                                                        let territoryTypeArray = [128, 130, 132, 418, 628, 819, 962]; // 城区id
+                                                        let mapSizeFactor = 1070;
+                                                        if(territoryTypeArray.includes(Number(curArr[10]))) mapSizeFactor = 560;
+                                                        let curArrFix = new Object({
+                                                            id: Number(curArr[0]),
+                                                            x: (Math.round((Number(curArr[1]) + mapSizeFactor) / 50 * 10) / 10).toFixed(1),
+                                                            y: (Math.round((Number(curArr[2]) + mapSizeFactor) / 50 * 10) / 10).toFixed(1),
+                                                            z: (Math.round((Number(curArr[3]) + mapSizeFactor) / 50 * 10) / 10).toFixed(1),
+                                                            object: Number(curArr[7]),
+                                                            territoryType: Number(curArr[10])
+                                                        });
+                                                        tempLevelCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                                    }
+                                                    levelCSV = tempLevelCSV;
+
+                                                    // 从此处开始处理ENpcResident.csv
+                                                    let getENpcResidentCSV = new XMLHttpRequest();
+                                                    getENpcResidentCSV.onload = () => {
+                                                        eNpcResidentCSV = getENpcResidentCSV.responseText;
+                                                        eNpcResidentCSV = eNpcResidentCSV.split('\r\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                                        let tempENpcResidentCSV = new Array();
+                                                        for(let i = 3; i < eNpcResidentCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                                            let curArr = eNpcResidentCSV[i].split(',');
+                                                            if(curArr[1].replace(/"/g, '') == '') continue; // 过滤掉没有名字的NPC
+                                                            let curArrFix = new Object({
+                                                                id: Number(curArr[0]),
+                                                                name: String(curArr[1]).replace(/"/g, ''),
+                                                                title: String(curArr[9]).replace(/"/g, '')
+                                                            });
+                                                            tempENpcResidentCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                                        }
+                                                        eNpcResidentCSV = tempENpcResidentCSV;
+
+                                                        // 从此处开始处理GilShopInfo.csv
+                                                        let getGilShopInfoCSV = new XMLHttpRequest();
+                                                        getGilShopInfoCSV.onload = () => {
+                                                            gilShopInfoCSV = getGilShopInfoCSV.responseText;
+                                                            gilShopInfoCSV = gilShopInfoCSV.split('\r\n'); // 将CSV文件转换为数组，每一行为数组的一项
+                                                            let tempGilShopInfoCSV = new Array();
+                                                            for(let i = 3; i < gilShopInfoCSV.length - 1; i++){ // 用for循环将每一项再分割成小数组
+                                                                let curArr = gilShopInfoCSV[i].split(',');
+                                                                let curArrFix = new Object({
+                                                                    id: Number(curArr[0]),
+                                                                    purchasable: Number(curArr[1])
+                                                                });
+                                                                tempGilShopInfoCSV.push(curArrFix); // 处理好的每一项装入新数组中待用
+                                                            }
+                                                            gilShopInfoCSV = tempGilShopInfoCSV;
+
+                                                            // 对Leve.csv的额外处理
+                                                            for(let i = 0; i < leveCSV.length; i++){
+                                                                let issuerName, issuerRegion, issuerZone, issuerPlace, issuerX, issuerY;
+                                                                for(let j = 0; j < leveIssuerCSV.length; j++){
+                                                                    if(leveIssuerCSV[j].id == leveCSV[i].leveId){
+                                                                        for(let k = 0; k < levelCSV.length; k++){
+                                                                            if(levelCSV[k].id == leveIssuerCSV[j].issuer){
+                                                                                issuerX = levelCSV[k].x;
+                                                                                issuerY = levelCSV[k].z;
+                                                                                for(let l = 0; l < eNpcResidentCSV.length; l++){
+                                                                                    if(eNpcResidentCSV[l].id == levelCSV[k].object){
+                                                                                        issuerName = eNpcResidentCSV[l].name;
+                                                                                        break;
+                                                                                    }
+                                                                                }
+                                                                                for(let l = 0; l < territoryTypeCSV.length; l++){
+                                                                                    if(territoryTypeCSV[l].id == levelCSV[k].territoryType){
+                                                                                        issuerRegion = territoryTypeCSV[l].region;
+                                                                                        issuerZone = territoryTypeCSV[l].zone;
+                                                                                        issuerPlace = territoryTypeCSV[l].place;
+                                                                                        break;
+                                                                                    }
+                                                                                }
+                                                                                break;
+                                                                            }
+                                                                        }
+                                                                        break;
+                                                                    }
+                                                                }
+                                                                leveCSV[i].issuerName = issuerName;
+                                                                leveCSV[i].issuerRegion = issuerRegion;
+                                                                leveCSV[i].issuerZone = issuerZone;
+                                                                leveCSV[i].issuerPlace = issuerPlace;
+                                                                leveCSV[i].issuerX = issuerX;
+                                                                leveCSV[i].issuerY = issuerY;
+                                                                let receiverName, receiverRegion, receiverZone, receiverPlace, receiverX, receiverY;
+                                                                for(let j = 0; j < levelCSV.length; j++){
+                                                                    if(levelCSV[j].id == leveCSV[i].levemete){
+                                                                        receiverX = levelCSV[j].x;
+                                                                        receiverY = levelCSV[j].z;
+                                                                        for(let k = 0; k < eNpcResidentCSV.length; k++){
+                                                                            if(eNpcResidentCSV[k].id == levelCSV[j].object){
+                                                                                receiverName = eNpcResidentCSV[k].name;
+                                                                                break;
+                                                                            }
+                                                                        }
+                                                                        for(let k = 0; k < territoryTypeCSV.length; k++){
+                                                                            if(territoryTypeCSV[k].id == levelCSV[j].territoryType){
+                                                                                receiverRegion = territoryTypeCSV[k].region;
+                                                                                receiverZone = territoryTypeCSV[k].zone;
+                                                                                receiverPlace = territoryTypeCSV[k].place;
+                                                                                break;
+                                                                            }
+                                                                        }
+                                                                        break;
+                                                                    }
+                                                                }
+                                                                leveCSV[i].receiverName = receiverName;
+                                                                leveCSV[i].receiverRegion = receiverRegion;
+                                                                leveCSV[i].receiverZone = receiverZone;
+                                                                leveCSV[i].receiverPlace = receiverPlace;
+                                                                leveCSV[i].receiverX = receiverX;
+                                                                leveCSV[i].receiverY = receiverY;
+                                                            }
+
+                                                            // 对itemCSV进行额外处理
+                                                            for(let i = 0; i < itemCSV.length; i++){
+                                                                // 设置purchasable
+                                                                for(let j = 0; j < gilShopInfoCSV.length; j++){
+                                                                    if(itemCSV[i].id == gilShopInfoCSV[j].id){
+                                                                        itemCSV[i].purchasable = gilShopInfoCSV[j].purchasable;
+                                                                        break;
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            // 对leveCSV进行额外处理
+                                                            for(let i = 0; i < leveCSV.length; i++){
+                                                                for(let j = 0; j < itemCSV.length; j++){
+                                                                    if(itemCSV[j].id == leveCSV[i].itemId){
+                                                                        leveCSV[i].shopPrice = itemCSV[j].shopPrice;
+                                                                        break;
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            let timerEnd = new Date();
+                                                            let timer = (timerEnd.valueOf() - timerBegin.valueOf()) / 1000;
+                                                            document.getElementById('output').innerText = `数据填装完成！耗时 ${timer} 秒。`;
+                                                            document.getElementById('generateButton').removeAttribute('disabled');
+                                                            document.getElementById('requestMarketDataButton').removeAttribute('disabled');
+                                                            document.getElementById('requestMarketDataStatusText').innerText = '（获取一次全部物品的实时数据需要约3分钟）';
+
+                                                            // console.log(paramGrowCSV); // 在控制台显示加载完成的ParamGrow.csv
+                                                            // console.log(leveCSV); // 在控制台显示加载完成的Leve.csv
+                                                            // console.log(itemCSV); // 在控制台显示加载完成的Item.csv
+                                                            // console.log(recipeCSV); // 在控制台显示加载完成的Recipe.csv
+                                                            // console.log(placeNameCSV); // 在控制台显示加载完成的PlaceName.csv
+                                                            // console.log(leveIssuerCSV); // 在控制台显示加载完成的LeveIssuer.csv
+                                                            // console.log(territoryTypeCSV); // 在控制台显示加载完成的TerritoryType.csv
+                                                            // console.log(levelCSV); // 在控制台显示加载完成的Level.csv
+                                                            // console.log(eNpcResidentCSV); // 在控制台显示加载完成的ENpcResident.csv
+                                                            // console.log(gilShopInfoCSV); // 在控制台显示加载完成的GilShopInfo.csv
+                                                            // 此处为数据装填部分的结束。
+                                                        }
+                                                        getGilShopInfoCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/GilShopInfo.csv", true);
+                                                        getGilShopInfoCSV.send(null);
+                                                    }
+                                                    getENpcResidentCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/ENpcResident.csv", true);
+                                                    getENpcResidentCSV.send(null);
+                                                }
+                                                getLevelCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/Level.csv", true);
+                                                getLevelCSV.send(null);
+                                            }
+                                            getTerritoryTypeCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/TerritoryType.csv", true);
+                                            getTerritoryTypeCSV.send(null);
+                                        }
+                                        getLeveIssuerCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/LeveIssuer.csv", true);
+                                        getLeveIssuerCSV.send(null);
+                                    }
+                                    getPlaceNameCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/PlaceName.csv", true);
+                                    getPlaceNameCSV.send(null);
+                                }
+                                getRecipeCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/Recipe.csv", true);
+                                getRecipeCSV.send(null);
+                            }
+                            getItemCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/Item.csv", true);
+                            getItemCSV.send(null);
+                        }
+                        getCraftLeveCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/CraftLeve.csv", true);
+                        getCraftLeveCSV.send(null);
+                    }
+                    getLeveCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/Leve.csv", true);
+                    getLeveCSV.send(null);
+                }
+                getParamGrowCSV.open("GET", "https://oss.coinaqrs.com/ffxiv/cold-lemon-tea-crafting-leve-calculator-legacy-project/csv/ParamGrow.csv", true);
+                getParamGrowCSV.send(null);
+            }
+
+		</script>
+
     </body>
 
 </html>
