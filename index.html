@@ -141,6 +141,125 @@
 
 			let paramGrowCSV, leveCSV, itemCSV, recipeCSV, placeNameCSV, leveIssuerCSV, territoryTypeCSV, levelCSV, eNpcResidentCSV, gilShopInfoCSV;
 
+			document.getElementById('requestMarketDataButton').addEventListener('click', () => {
+                document.getElementById('requestMarketDataButton').setAttribute('disabled', '');
+                const timerBegin = new Date();
+
+                let globalDataCenter;
+                for(let i = 0; i < 2; i++){
+                    if(document.getElementById(`dataCenter${i + 1}`).checked){
+                        globalDataCenter = document.getElementById(`dataCenter${i + 1}`).value;
+                        break;
+                    }
+                }
+
+                function requestMarketDataById(dataCenter, oriIdArray, curIdArray){
+                    const id = new Array(curIdArray).join(',');
+                    // 此处开始通过universalis.app的API发送交易板价格请求
+                    let getMarketPrice = new XMLHttpRequest();
+                    getMarketPrice.onload = () => {
+                        let marketData = JSON.parse(getMarketPrice.responseText);
+                        for(let key in marketData.items){
+                            for(let i = 0; i < itemCSV.length; i++){
+                                if(itemCSV[i].id == key){
+                                    let avgPrice = 0, totalAmount = 0, servers = new Array();
+                                    for(let j = 0; j < marketData.items[key].listings.length; j++){
+                                        totalAmount += marketData.items[key].listings[j].quantity;
+                                        avgPrice += marketData.items[key].listings[j].pricePerUnit * marketData.items[key].listings[j].quantity;
+                                        if(servers.length < 5 && !servers.includes(marketData.items[key].listings[j].worldName.replace(/"/g, '').slice(0, 1))){
+                                            servers.push(marketData.items[key].listings[j].worldName.replace(/"/g, '').slice(0, 1));
+                                            servers.push(1);
+                                        }else if(servers.includes(marketData.items[key].listings[j].worldName.replace(/"/g, '').slice(0, 1))){
+                                            servers[servers.indexOf(marketData.items[key].listings[j].worldName.replace(/"/g, '').slice(0, 1)) + 1]++;
+                                        }
+                                    }
+                                    if(marketData.items[key].listings.length) avgPrice = Math.ceil(avgPrice / totalAmount);
+                                    if(totalAmount > 999) totalAmount = '999+';
+                                    itemCSV[i].marketPrice = avgPrice;
+                                    itemCSV[i].marketAmount = totalAmount;
+                                    itemCSV[i].marketServers = servers.join('');
+                                    break;
+                                }
+                            }
+                        }
+                        marketDataCheck(oriIdArray);
+                    }
+                    getMarketPrice.open("GET", `https://universalis.app/api/v2/${dataCenter}/${id}?listings=30&entries=0&statsWithin=0&entriesWithin=0`, true);
+                    getMarketPrice.send(null);
+                }
+
+                function marketDataCheck(array){
+                    document.getElementById('requestMarketDataStatusText').innerText = `（正在获取${globalDataCenter}大区交易布告板数据，已完成${Math.round(itemIdArrayDone / itemIdArrayOriginLength * 100)}%）`
+                    if(array.length){
+                        let idArray = new Array();
+                        idArray = array.splice(0, 100);
+                        itemIdArrayDone += idArray.length;
+                        requestMarketDataById(globalDataCenter, array, idArray);
+                    }else{
+                        let now = new Date();
+                        let year = now.getFullYear();
+                        let month = now.getMonth() + 1;
+                        let date = now.getDate();
+                        let hour = now.getHours();
+                        let minute = now.getMinutes();
+                        let second = now.getSeconds();
+                        if(month < 10) month = `0${month}`
+                        if(date < 10) date = `0${date}`
+                        if(hour < 10) hour = `0${hour}`
+                        if(minute < 10) minute = `0${minute}`
+                        if(second < 10) second = `0${second}`
+                        const timerEnd = new Date();
+                        const timerCost = (timerEnd.valueOf() - timerBegin.valueOf()) / 1000;
+                        document.getElementById('requestMarketDataStatusText').innerText = `（${globalDataCenter}大区交易布告板实时数据已装填完毕，耗时 ${timerCost} 秒）`
+                        document.getElementById('marketDataUpdateTime').innerText = `（${globalDataCenter}大区交易布告板数据已装填，装填时间：${year}/${month}/${date} ${hour}:${minute}:${second}）`
+                        document.getElementById('requestMarketDataButton').removeAttribute('disabled');
+                        document.getElementById('mode2').removeAttribute('disabled');
+
+                        for(let i = 0; i < itemCSV.length; i++){
+                            // 设置craftPrice
+                            for(let j = 0; j < recipeCSV.length; j++){
+                                if(recipeCSV[j].resultId == itemCSV[i].id){
+                                    let price = 0;
+                                    for(let k = 1; k < 9; k++){
+                                        if(recipeCSV[j][`ingre${k}Id`] <= 0) continue;
+                                        for(let l = 0; l < itemCSV.length; l++){
+                                            if(itemCSV[l].id == recipeCSV[j][`ingre${k}Id`]){
+                                                if(itemCSV[l].marketPrice < itemCSV[l].shopPrice || itemCSV[l].purchasable != 2){
+                                                    price += Math.ceil(itemCSV[l].marketPrice * recipeCSV[j][`ingre${k}Amount`] / recipeCSV[j].resultAmount);
+                                                }else{
+                                                    price += Math.ceil(itemCSV[l].shopPrice * recipeCSV[j][`ingre${k}Amount`] / recipeCSV[j].resultAmount);
+                                                }
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    itemCSV[i].craftPrice = price;
+                                    break;
+                                }
+                            }
+                        }
+
+                        for(let i = 0; i < leveCSV.length; i++){
+                            for(let j = 0; j < itemCSV.length; j++){
+                                if(itemCSV[j].id == leveCSV[i].itemId){
+                                    leveCSV[i].craftPrice = itemCSV[j].craftPrice * leveCSV[i].itemCount;
+                                    leveCSV[i].costPerformance = leveCSV[i].exp * (1 + leveCSV[i].repeats) / (itemCSV[j].craftPrice * leveCSV[i].itemCount); // 此处为了提升批发委托的性价比，除数没有加上理符可重复交付次数因素
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let itemIdArray = new Array();
+                for(let i = 0; i < itemCSV.length; i++){
+                    itemIdArray.push(itemCSV[i].id);
+                }
+                let itemIdArrayOriginLength = itemIdArray.length;
+                let itemIdArrayDone = 0;
+                marketDataCheck(itemIdArray);
+            });
+
 			window.onload = () => {
                 document.getElementById('output').innerHTML = '正在装填数据，请稍候。';
 
